@@ -9,6 +9,7 @@ import backtest
 import carburant
 import donnees as d
 import etude1
+import etude2
 import pistes
 import taches
 
@@ -208,7 +209,31 @@ def page_a4():
             telecharger("Télécharger les trades (CSV)", p4["trades"], "trades_test_final.csv")
 
 
+def page_etape2():
+    st.subheader("Étape 2 : zones et sorties")
+    st.write("Les zones font-elles vraiment réagir le prix ? Quelle façon de sortir est la "
+             "meilleure, à achats identiques ?")
+    bouton("Étude, étape 2", "Lancer l'étape 2", lambda p: etude2.lancer(progres=p))
+    res = taches.resultat("Étude, étape 2")
+    if not res:
+        st.info("Aucun résultat pour le moment.")
+        return
+    nombre = st.column_config.NumberColumn
+    st.markdown("**Zones** : écart avec un niveau factice, en points")
+    (st.success if res["reelles"] else st.error)("Zones réelles : " + (", ".join(res["reelles"]) or "aucune"))
+    st.dataframe(res["zones"], hide_index=True, width="stretch", column_config={
+        k: nombre(k.replace("Ecart", "Écart"), format="%+.1f") for k in ("Ecart 2020-2023", "Ecart 2024-2025")})
+    st.markdown("**Sorties** : résultat moyen par trade, après frais")
+    st.dataframe(res["sorties"], hide_index=True, width="stretch", column_config={
+        "Net 2020-2023": nombre(format="%+.2f %%"), "Net 2024-2025": nombre(format="%+.2f %%"),
+        "Gagnants": nombre(format="%.0f %%"), "Duree (j)": nombre("Durée (j)", format="%.1f")})
+    a_copier(res["texte"])
+
+
 def page_etude():
+    if st.radio("Étape", ["2. Zones et sorties", "1. Indicateurs"], horizontal=True)[0] == "2":
+        page_etape2()
+        return
     st.subheader("Étape 1 : mesurer")
     st.write("Quinze mesures techniques, sur tous les tokens assez liquides. "
              "On cherche sur 2020-2023, on vérifie sur 2024-2025.")

@@ -6,6 +6,7 @@ import streamlit as st
 
 import backtest
 import donnees as d
+import pistes
 import taches
 
 st.set_page_config(page_title="Tests crypto", page_icon="📊", layout="centered")
@@ -123,5 +124,36 @@ def page_hypotheses():
     telecharger("Télécharger les trades (CSV)", res["trades"], "trades_phase2.csv")
 
 
-page = st.radio("Test", ["H2 et H3", "Données (H1)"], horizontal=True)
-page_hypotheses() if page == "H2 et H3" else page_donnees()
+def lancer_pistes(progres):
+    r = pistes.lancer(progres=progres)
+    fiches = [{"nom": x["nom"], "titre": x["titre"], "verdict": x["verdict"],
+               "conditions": x["conditions"], "courbe": pd.Series(
+                   x["courbe"] * 100, index=pd.to_datetime(x["dates"], unit="s"),
+                   name="Capital").resample("1D").last()} for x in r["res"]]
+    return {"texte": r["texte"], "choix": r["choix"], "fiches": fiches}
+
+
+def page_pistes():
+    st.caption("Six nouvelles pistes : quatre qui suivent la tendance et deux en trades de "
+               "1 à 10 jours. Les 12 derniers mois restent réservés.")
+    bouton("Nouvelles pistes", "Lancer le test des 6 pistes", lancer_pistes)
+    res = taches.resultat("Nouvelles pistes")
+    if not res:
+        st.info("Aucun résultat pour le moment.")
+        return
+    if res["choix"]:
+        st.success(f"Candidate pour le test final : {res['choix']}")
+    else:
+        st.error("Aucune piste ne remplit toutes les conditions.")
+    a_copier(res["texte"])
+    for x in res["fiches"]:
+        st.subheader(f"{x['nom']} · {x['titre']}")
+        (st.success if x["verdict"].startswith("PASSE") else st.error)(x["verdict"])
+        for texte, ok in x["conditions"]:
+            st.write(("✅ " if ok else "❌ ") + texte)
+        st.caption("Capital, départ = 100")
+        st.line_chart(x["courbe"], height=220)
+
+
+PAGES = {"Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
+PAGES[st.radio("Test", list(PAGES), horizontal=True)]()

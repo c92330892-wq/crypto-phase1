@@ -4,6 +4,7 @@ import time
 import pandas as pd
 import streamlit as st
 
+import assemblage
 import backtest
 import donnees as d
 import pistes
@@ -41,11 +42,11 @@ def suivi():
                "verrouiller le téléphone et revenir plus tard.")
 
 
-def bouton(nom, libelle, fonction):
+def bouton(nom, libelle, fonction, suivre=True):
     if st.button(libelle, type="primary", width="stretch", disabled=bool(taches.en_cours())):
         taches.lancer(nom, fonction)
         st.rerun()
-    if taches.en_cours():
+    if suivre and taches.en_cours():
         suivi()
     if taches.erreur(nom):
         st.error(f"Le test s'est arrêté. {taches.erreur(nom)}")
@@ -155,5 +156,38 @@ def page_pistes():
         st.line_chart(x["courbe"], height=220)
 
 
-PAGES = {"Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
+def afficher(res, bon):
+    (st.success if bon else st.error)(res["texte"].split("VERDICT : ")[1].split("\n")[0])
+    for texte, ok in res["conditions"]:
+        st.write(("✅ " if ok else "❌ ") + texte)
+    st.caption("Capital, départ = 100")
+    st.line_chart(pd.Series(res["courbe"] * 100, index=pd.to_datetime(res["dates"], unit="s"),
+                            name="Capital"), height=220)
+    a_copier(res["texte"])
+
+
+def page_a4():
+    st.caption("A4 : achat au plus haut de 20 jours, sortie sous le plus bas de 10 jours.")
+    st.subheader("Étape 1 : assemblage")
+    st.write("A4 avec les cinq portes et tes limites de risque, sur 2020-2025.")
+    bouton("Assemblage A4", "Lancer l'assemblage",
+           lambda p: assemblage.controler(progres=p))
+    p3 = taches.resultat("Assemblage A4")
+    if p3:
+        afficher(p3, p3["go"])
+    st.subheader("Étape 2 : test final")
+    if not p3 or not p3["go"]:
+        st.info("Fermé. Il s'ouvre seulement si l'étape 1 donne GO.")
+        return
+    st.write("Les 12 mois jamais utilisés. Après ce test, les règles ne changent plus.")
+    bouton("Test final A4", "Ouvrir le test final",
+           lambda p: assemblage.test_final(p3, progres=p), suivre=False)
+    p4 = taches.resultat("Test final A4")
+    if p4:
+        afficher(p4, p4["verdict"] == "REUSSI")
+        if len(p4["trades"]):
+            telecharger("Télécharger les trades (CSV)", p4["trades"], "trades_test_final.csv")
+
+
+PAGES = {"Finir A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
 PAGES[st.radio("Test", list(PAGES), horizontal=True)]()

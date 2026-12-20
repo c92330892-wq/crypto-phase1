@@ -1,83 +1,127 @@
-"""Phase 1 : page de test des donnees, lisible sur telephone."""
+"""Page de test du projet crypto. Aucun ordre, aucune clé d'exchange."""
+import time
+
+import pandas as pd
 import streamlit as st
 
+import backtest
 import donnees as d
+import taches
 
-st.set_page_config(page_title="Phase 1 - Données", page_icon="📊", layout="centered")
-
-
-@st.cache_resource
-def memoire():
-    """Garde le dernier résultat si le téléphone se déconnecte."""
-    return {}
-
-
-st.title("Phase 1 : données")
-st.warning("NON VALIDÉ. Cette page teste les données. Elle ne donne aucun signal d'achat.")
-st.caption("Durée prévue : quelques minutes. Garde l'écran allumé et cette page ouverte.")
+st.set_page_config(page_title="Tests crypto", page_icon="📊", layout="centered")
+st.title("Tests crypto")
+st.warning("NON VALIDÉ. Cette page teste des données et des hypothèses. "
+           "Elle ne donne aucun signal d'achat.")
 
 try:
-    cle = st.secrets.get("COINGECKO_KEY", "")      # facultatif et gratuit
+    CLE = st.secrets.get("COINGECKO_KEY", "")      # facultatif et gratuit
 except Exception:
-    cle = ""
+    CLE = ""
 
-if st.button("Lancer le test", type="primary", width="stretch"):
-    barre = st.progress(0.0, "Démarrage")
-    memoire()["res"] = d.lancer(lambda f, m: barre.progress(min(f, 1.0), m), cle)
-    barre.empty()
 
-res = memoire().get("res")
-if not res:
-    st.info("Aucun test lancé pour le moment.")
-    st.stop()
+def lancer_h2_h3(progres):
+    """Ne garde que de quoi afficher les résultats, pour libérer la mémoire."""
+    texte, trades, res, grille, _ = backtest.lancer(progres=progres)
+    dates = pd.to_datetime(grille, unit="s")
+    courbes = pd.DataFrame({r["nom"]: r["courbe"] * 100 for r in res}, index=dates)
+    return {"texte": texte, "trades": trades, "courbes": courbes.resample("1D").last(),
+            "verdicts": [(r["nom"], r["verdict"], r["m"]["n"],
+                          [(f"Au moins {backtest.MIN_TRADES} trades (mesure : {r['m']['n']})",
+                            r["m"]["n"] >= backtest.MIN_TRADES)] + r["conditions"]) for r in res]}
 
-st.caption(f"Données du {res['date']:%d/%m/%Y à %H:%M} UTC")
-if res["go"]:
-    st.success("GO : toutes les conditions de la phase 1 sont remplies.")
-else:
-    st.error("NO-GO : au moins une condition n'est pas remplie.")
-for texte, ok in res["conditions"]:
-    st.write(("✅ " if ok else "❌ ") + texte)
 
-st.subheader("Résumé à copier")
-st.caption("Appuie sur l'icône de copie, puis colle ce texte dans la conversation.")
-st.code(d.resume(res), language=None, wrap_lines=True)
+@st.fragment(run_every=2)
+def suivi():
+    e = taches.en_cours()
+    if not e:
+        st.rerun()
+    st.progress(e["fraction"], f"{e['nom']} · {e['message']}")
+    st.caption(f"En cours depuis {(time.time() - e['debut']) / 60:.0f} min. Tu peux "
+               "verrouiller le téléphone et revenir plus tard.")
 
-st.subheader("Sources")
-st.dataframe(res["sources"], hide_index=True, width="stretch")
 
-df = res["tokens"]
-if len(df):
-    st.subheader("Combien de tokens restent ?")
-    for texte, n in res["entonnoir"]:
-        st.write(f"**{n}** · {texte}")
+def bouton(nom, libelle, fonction):
+    if st.button(libelle, type="primary", width="stretch", disabled=bool(taches.en_cours())):
+        taches.lancer(nom, fonction)
+        st.rerun()
+    if taches.en_cours():
+        suivi()
+    if taches.erreur(nom):
+        st.error(f"Le test s'est arrêté. {taches.erreur(nom)}")
 
+
+def a_copier(texte):
+    st.subheader("Résumé à copier")
+    st.caption("Appuie sur l'icône de copie, puis colle ce texte dans la conversation.")
+    st.code(texte, language=None, wrap_lines=True)
+
+
+def telecharger(libelle, df, nom):
+    st.download_button(libelle, df.to_csv(index=False).encode("utf-8-sig"), nom,
+                       "text/csv", width="stretch")
+
+
+def page_donnees():
+    st.caption("À relancer une seule fois, mardi 22 décembre vers 15 h 30, pour décider de H1. "
+               "Durée : environ 6 minutes.")
+    bouton("Phase 1", "Lancer le test des données", lambda p: d.lancer(p, CLE))
+    res = taches.resultat("Phase 1")
+    if not res:
+        st.info("Aucun résultat pour le moment.")
+        return
+    st.caption(f"Données du {res['date']:%d/%m/%Y à %H:%M} UTC")
+    if res["go"]:
+        st.success("GO : toutes les conditions de la phase 1 sont remplies.")
+    else:
+        st.error("NO-GO : au moins une condition n'est pas remplie.")
+    for texte, ok in res["conditions"]:
+        st.write(("✅ " if ok else "❌ ") + texte)
+    a_copier(d.resume(res))
+    df = res["tokens"]
+    if not len(df):
+        return
     st.subheader("Tokens par groupe")
     choix = st.radio("Groupe", ["1", "2", "3", "Refusés"], horizontal=True)
     if choix == "Refusés":
         st.dataframe(df[df["groupe"] == 0][["rang", "sigle", "refus"]],
                      hide_index=True, width="stretch")
+    elif not (df["groupe"] == int(choix)).any():
+        st.info("Aucun token dans ce groupe.")
     else:
-        v = df[df["groupe"] == int(choix)]
-        if v.empty:
-            st.info("Aucun token dans ce groupe.")
-        else:
-            v = v[["sigle", "plateforme", "volume_24h", "spread", "profondeur",
-                   "cout_aller_retour"]].copy()
-            v["spread"] *= 100
-            v["cout_aller_retour"] *= 100
-            st.dataframe(v, hide_index=True, width="stretch", column_config={
-                "sigle": "Token", "plateforme": "Plateforme",
-                "volume_24h": st.column_config.NumberColumn("Volume 24h ($)", format="compact"),
-                "spread": st.column_config.NumberColumn("Spread", format="%.2f %%"),
-                "profondeur": st.column_config.NumberColumn("Carnet à 1 % ($)", format="compact"),
-                "cout_aller_retour": st.column_config.NumberColumn(
-                    "Coût aller-retour", format="%.2f %%")})
-
-    st.download_button("Télécharger la couverture (CSV)",
-                       df.to_csv(index=False).encode("utf-8-sig"),
-                       "couverture.csv", "text/csv", width="stretch")
+        v = df[df["groupe"] == int(choix)][["sigle", "plateforme", "volume_24h", "spread",
+                                            "profondeur", "cout_aller_retour"]].copy()
+        v["spread"] *= 100
+        v["cout_aller_retour"] *= 100
+        nombre = st.column_config.NumberColumn
+        st.dataframe(v, hide_index=True, width="stretch", column_config={
+            "sigle": "Token", "plateforme": "Plateforme",
+            "volume_24h": nombre("Volume 24h ($)", format="compact"),
+            "spread": nombre("Spread", format="%.2f %%"),
+            "profondeur": nombre("Carnet à 1 % ($)", format="compact"),
+            "cout_aller_retour": nombre("Coût aller-retour", format="%.2f %%")})
+    telecharger("Télécharger la couverture (CSV)", df, "couverture.csv")
     if len(res["disparus"]):
-        st.download_button("Télécharger les tokens disparus (CSV)",
-                           res["disparus"].to_csv(index=False).encode("utf-8-sig"),
-                           "tokens_disparus.csv", "text/csv", width="stretch")
+        telecharger("Télécharger les tokens disparus (CSV)", res["disparus"], "tokens_disparus.csv")
+
+
+def page_hypotheses():
+    st.caption("H2 : rebond après une chute. H3 : hausse exceptionnelle avec volume. "
+               "Historique de 2020 à décembre 2025 ; les 12 derniers mois restent réservés.")
+    bouton("H2 et H3", "Lancer le test de H2 et H3", lancer_h2_h3)
+    res = taches.resultat("H2 et H3")
+    if not res:
+        st.info("Aucun résultat pour le moment.")
+        return
+    for nom, verdict, _, conditions in res["verdicts"]:
+        st.subheader(nom)
+        (st.success if verdict.startswith("PASSE") else st.error)(verdict)
+        for texte, ok in conditions:
+            st.write(("✅ " if ok else "❌ ") + texte)
+        st.caption("Capital, départ = 100")
+        st.line_chart(res["courbes"][nom], height=220)
+    a_copier(res["texte"])
+    telecharger("Télécharger les trades (CSV)", res["trades"], "trades_phase2.csv")
+
+
+page = st.radio("Test", ["H2 et H3", "Données (H1)"], horizontal=True)
+page_hypotheses() if page == "H2 et H3" else page_donnees()

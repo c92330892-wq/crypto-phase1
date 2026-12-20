@@ -10,6 +10,7 @@ import carburant
 import donnees as d
 import etude1
 import etude2
+import methode
 import pistes
 import taches
 
@@ -161,7 +162,7 @@ def afficher_pistes(res):
         st.info("Aucun résultat pour le moment.")
         return
     if res["choix"]:
-        st.success(f"Candidate pour le test final : {res['choix']}")
+        st.success(f"Remplit toutes les conditions : {res['choix']}")
     else:
         st.error("Aucune piste ne remplit toutes les conditions.")
     for texte, ok in res["controles"]:
@@ -225,6 +226,16 @@ def etapes_a4(suivre):
             telecharger("Télécharger les trades (CSV)", p4["trades"], "trades_test_final.csv")
 
 
+def page_methode():
+    st.caption("M1 : rebond après une grosse chute. M2 : repli dans une hausse. Bougies de 15 minutes, "
+               "gain visé de 3 %, sortie si la structure casse. Le FUD ne peut pas être testé.")
+    bouton("Ta méthode", "Tester ma méthode", lambda p: en_fiches(methode.lancer(progres=p)))
+    res = taches.resultat("Ta méthode")
+    afficher_pistes(res)
+    if res and len(res["trades"]):
+        telecharger("Télécharger les trades (CSV)", res["trades"], "trades_methode.csv")
+
+
 def page_etape2():
     st.subheader("Étape 2 : zones et sorties")
     st.write("Les zones font-elles vraiment réagir le prix ? Quelle façon de sortir est la "
@@ -280,5 +291,5 @@ def page_etude():
     telecharger("Télécharger le détail (CSV)", x, "etude_etape1.csv")
 
 
-PAGES = {"Étude": page_etude, "V1 à V3": page_carburant, "A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
+PAGES = {"Ta méthode": page_methode, "Étude": page_etude, "V1 à V3": page_carburant, "A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
 PAGES[st.radio("Test", list(PAGES), horizontal=True)]()

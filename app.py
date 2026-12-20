@@ -187,11 +187,27 @@ def afficher(res, bon):
 
 
 def page_a4():
+    st.subheader("A4 sur les 12 derniers mois")
+    st.warning("Cette période n'a jamais été regardée et ne peut servir qu'une fois comme preuve neuve. "
+               "A4 reste non validée, quel que soit le résultat.")
+    accord = st.checkbox("J'ai compris, je veux ouvrir cette période")
+    if accord or taches.en_cours() or taches.resultat("A4, 12 mois"):
+        bouton("A4, 12 mois", "Voir A4 sur les 12 derniers mois",
+               lambda p: assemblage.douze_mois(progres=p))
+    r12 = taches.resultat("A4, 12 mois")
+    if r12:
+        afficher(r12, r12["verdict"] == "REUSSI")
+        return
+    with st.expander("Refaire les étapes d'origine"):
+        etapes_a4(not taches.en_cours() or taches.en_cours()["nom"] != "A4, 12 mois")
+
+
+def etapes_a4(suivre):
     st.caption("A4 : achat au plus haut de 20 jours, sortie sous le plus bas de 10 jours.")
     st.subheader("Étape 1 : assemblage")
     st.write("A4 avec les cinq portes et tes limites de risque, sur 2020-2025.")
     bouton("Assemblage A4", "Lancer l'assemblage",
-           lambda p: assemblage.controler(progres=p))
+           lambda p: assemblage.controler(progres=p), suivre=suivre and not bool(taches.en_cours()))
     p3 = taches.resultat("Assemblage A4")
     if p3:
         afficher(p3, p3["go"])

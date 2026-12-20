@@ -218,9 +218,9 @@ def periode(debut, fin, cache):
         b.DEBUT, b.COUPURE, b.CACHE = garde
 
 
-def test_final(phase3, info=None, progres=print):
+def test_final(phase3, info=None, progres=print, demande_client=False):
     """PHASE 4 : les 12 mois reserves. Regles figees, une seule utilisation."""
-    if not phase3 or not phase3["go"]:
+    if not phase3 or not (phase3["go"] or demande_client):
         raise RuntimeError("La phase 3 n'est pas validee : test final refuse.")
     if info is None:
         with periode(FINAL_HISTO, FINAL_FIN, os.path.join(
@@ -247,6 +247,9 @@ def test_final(phase3, info=None, progres=print):
             (f"Gain net positif (mesure : {net:+.1%})", net > 0),
             (f"Profit factor hebdo >= 1.3 (mesure : {pfh:.2f})", pfh >= b.MIN_PF)]
     f2, f3 = (np.prod(1 + rendements(derouler(pan, PARAM, f), z)) - 1 for f in (0.0025, 0.0080))
+    mois = pd.Series(r, index=pd.to_datetime(pan.fin[z + 1:] - 1, unit="s")).groupby(
+        lambda t: t.strftime("%Y-%m")).apply(lambda x: np.prod(1 + x) - 1)
+    net_trades = sorted(t, key=lambda x: x["entree"])
     L = [f"PHASE 4 - TEST FINAL - {VERSION} - calcule le {pd.Timestamp.now('UTC'):%Y-%m-%d %H:%M} UTC",
          f"Periode : 2025-12-20 a 2026-12-19 | {len(r)} jours",
          f"VERDICT : {verdict}", f"Parametres : {PARAM} (inchanges)", resumer_trades(t),
@@ -255,5 +258,26 @@ def test_final(phase3, info=None, progres=print):
          f"Frais 0.25 % : {f2:+.1%} | frais 0.80 % : {f3:+.1%}",
          f"BTC garde : {btc[-1] / btc[0] - 1:+.0%}, perte max {b.baisse_max(btc):.0%} | Cash : 0 %",
          "Conditions :"] + [f"  [{'OK' if x else 'NON'}] {k}" for k, x in cond]
+    if not phase3["go"]:
+        L.insert(1, "OUVERT A LA DEMANDE DU CLIENT : A4 avait echoue en phase 3 (hasard 86 %). "
+                    "Resultat informatif, A4 reste NON VALIDEE.")
+    L += ["Par mois : " + ", ".join(f"{k} {x:+.1%}" for k, x in mois.items()),
+          "Trades (token, entree, sortie, net) :"]
+    L += [f"  {x['paire'][:-4]} {pd.Timestamp(x['entree'], unit='s'):%d/%m/%y} "
+          f"{pd.Timestamp(x['sortie'], unit='s'):%d/%m/%y} {x['net']:+.1%}" for x in net_trades]
     return {"texte": "\n".join(L), "verdict": verdict, "conditions": cond,
             "trades": pd.DataFrame(t), **courbe(pan, z, r)}
+
+
+def douze_mois(progres=print):
+    """Phase 3 relancee pour retrouver le plancher, puis 12 derniers mois. Regles inchangees."""
+    def moitie(debut):
+        def f(*a):
+            if len(a) == 2:
+                progres(debut + 0.5 * a[0], a[1])
+            else:
+                m = a[0].split(" ")[2].split("/") if "/" in a[0] else (0, 1)
+                progres(debut + 0.4 * int(m[0]) / int(m[1]), a[0])
+        return f
+    p3 = controler(progres=moitie(0.0))
+    return test_final(p3, progres=moitie(0.5), demande_client=True)

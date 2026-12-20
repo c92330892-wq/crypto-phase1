@@ -8,6 +8,7 @@ import assemblage
 import backtest
 import carburant
 import donnees as d
+import etude1
 import pistes
 import taches
 
@@ -207,5 +208,36 @@ def page_a4():
             telecharger("Télécharger les trades (CSV)", p4["trades"], "trades_test_final.csv")
 
 
-PAGES = {"V1 à V3": page_carburant, "A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
+def page_etude():
+    st.subheader("Étape 1 : mesurer")
+    st.write("Quinze mesures techniques, sur tous les tokens assez liquides. "
+             "On cherche sur 2020-2023, on vérifie sur 2024-2025.")
+    bouton("Étude, étape 1", "Lancer l'étape 1", lambda p: etude1.lancer(progres=p))
+    res = taches.resultat("Étude, étape 1")
+    if not res:
+        st.info("Aucun résultat pour le moment.")
+        return
+    if res["utiles"]:
+        st.success("Utiles à l'achat : " + ", ".join(res["utiles"]))
+    else:
+        st.error("Aucun indicateur ne suffit seul pour acheter.")
+    st.dataframe(res["lignes"], hide_index=True, width="stretch")
+    st.subheader("Hausses et baisses en 10 jours")
+    x = res["detail"]
+    noms = list(x["indicateur"].unique())
+    nom = st.selectbox("Indicateur", noms, format_func=lambda n: "Tous les tokens" if n == "tous" else n)
+    periode = st.radio("Période", ["2020-2023", "2024-2025"], horizontal=True)
+    for valeur in x[x["indicateur"] == nom]["valeur"].unique():
+        st.caption("Tous les cas" if valeur == "toutes" else
+                   f"20 % des tokens aux valeurs les plus {valeur}")
+        y = x[(x["indicateur"] == nom) & (x["valeur"] == valeur) & (x["periode"] == periode)]
+        st.dataframe(y[["tranche", "hausse", "baisse"]], hide_index=True, width="stretch",
+                     column_config={"tranche": "Tranche (%)",
+                                    "hausse": st.column_config.NumberColumn("Hausse", format="%.1f %%"),
+                                    "baisse": st.column_config.NumberColumn("Baisse", format="%.1f %%")})
+    a_copier(res["texte"])
+    telecharger("Télécharger le détail (CSV)", x, "etude_etape1.csv")
+
+
+PAGES = {"Étude": page_etude, "V1 à V3": page_carburant, "A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
 PAGES[st.radio("Test", list(PAGES), horizontal=True)]()

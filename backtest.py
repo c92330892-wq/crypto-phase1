@@ -95,11 +95,13 @@ def charger_tokens(p, dans_api):
     return [Token(p, g) for g in nettoyer(telecharger_paire(p, dans_api))]
 
 
-def charger(progres=print):
+def charger(progres=print, garder=None):
     if os.path.exists(CACHE):
         progres("Donnees deja telechargees : reutilisation.")
         return pd.read_pickle(CACHE)
     paires, api = lister_paires()
+    if garder is not None:
+        paires = [p for p in paires if garder(p)]
     brut, echecs = {}, []
     with ThreadPoolExecutor(8) as ex:
         fut = {ex.submit(charger_tokens, p, p in api): p for p in paires}

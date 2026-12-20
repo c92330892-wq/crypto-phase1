@@ -6,6 +6,7 @@ import streamlit as st
 
 import assemblage
 import backtest
+import carburant
 import donnees as d
 import pistes
 import taches
@@ -125,20 +126,35 @@ def page_hypotheses():
     telecharger("Télécharger les trades (CSV)", res["trades"], "trades_phase2.csv")
 
 
-def lancer_pistes(progres):
-    r = pistes.lancer(progres=progres)
+def en_fiches(r):
     fiches = [{"nom": x["nom"], "titre": x["titre"], "verdict": x["verdict"],
                "conditions": x["conditions"], "courbe": pd.Series(
                    x["courbe"] * 100, index=pd.to_datetime(x["dates"], unit="s"),
                    name="Capital").resample("1D").last()} for x in r["res"]]
-    return {"texte": r["texte"], "choix": r["choix"], "fiches": fiches}
+    return {"texte": r["texte"], "choix": r["choix"], "fiches": fiches,
+            "trades": r.get("trades"), "controles": r.get("controles", [])}
 
 
 def page_pistes():
     st.caption("Six nouvelles pistes : quatre qui suivent la tendance et deux en trades de "
                "1 à 10 jours. Les 12 derniers mois restent réservés.")
-    bouton("Nouvelles pistes", "Lancer le test des 6 pistes", lancer_pistes)
-    res = taches.resultat("Nouvelles pistes")
+    bouton("Nouvelles pistes", "Lancer le test des 6 pistes",
+           lambda p: en_fiches(pistes.lancer(progres=p)))
+    afficher_pistes(taches.resultat("Nouvelles pistes"))
+
+
+def page_carburant():
+    st.caption("V1 : vendeurs piégés. V2 : ressort comprimé. V3 : après la purge. "
+               "Petits et moyens tokens, achats au comptant, risque de 1 % par trade.")
+    bouton("V1 à V3", "Lancer le test de V1, V2 et V3",
+           lambda p: en_fiches(carburant.lancer(progres=p)))
+    res = taches.resultat("V1 à V3")
+    afficher_pistes(res)
+    if res and len(res["trades"]):
+        telecharger("Télécharger les trades (CSV)", res["trades"], "trades_v1_v3.csv")
+
+
+def afficher_pistes(res):
     if not res:
         st.info("Aucun résultat pour le moment.")
         return
@@ -146,6 +162,8 @@ def page_pistes():
         st.success(f"Candidate pour le test final : {res['choix']}")
     else:
         st.error("Aucune piste ne remplit toutes les conditions.")
+    for texte, ok in res["controles"]:
+        st.write(("✅ " if ok else "❌ ") + texte)
     a_copier(res["texte"])
     for x in res["fiches"]:
         st.subheader(f"{x['nom']} · {x['titre']}")
@@ -189,5 +207,5 @@ def page_a4():
             telecharger("Télécharger les trades (CSV)", p4["trades"], "trades_test_final.csv")
 
 
-PAGES = {"Finir A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
+PAGES = {"V1 à V3": page_carburant, "A4": page_a4, "Nouvelles pistes": page_pistes, "Données (H1)": page_donnees, "H2 et H3": page_hypotheses}
 PAGES[st.radio("Test", list(PAGES), horizontal=True)]()
